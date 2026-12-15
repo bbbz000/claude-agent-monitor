@@ -1,6 +1,7 @@
 @echo off
-rem 诊断模式启动小条（看不见时用：亮底 + DevTools + 日志）。
-rem 脚本在 scripts/ 下，工作目录切到工程根（%~dp0 的上一级）。
+rem Diagnostic-mode launcher (use when the bar is invisible: bright magenta
+rem background + DevTools + logs). ASCII-only file, same reason as start-bar.bat.
+rem The script lives in scripts/; switch working directory to the repo root.
 cd /d "%~dp0.."
 
 where node >nul 2>nul
@@ -19,6 +20,9 @@ if not exist "node_modules\electron" (
         exit /b 1
     )
 )
+
+rem Same as start-bar.bat: clear ELECTRON_RUN_AS_NODE injected by Electron hosts.
+set "ELECTRON_RUN_AS_NODE="
 
 echo [DIAG] Starting taskbar bar in DIAGNOSTIC mode...
 echo [DIAG]  - transparency OFF, bright magenta background (so the bar is impossible to miss)

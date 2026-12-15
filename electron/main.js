@@ -3,6 +3,7 @@
 // 默认用不透明胶囊窗（真透明窗在部分 Windows 上不合成会整窗看不见）；--transparent 可试真透明。
 import { app, BrowserWindow, ipcMain, Menu, Tray, screen, nativeImage, powerMonitor } from "electron";
 import path from "path";
+import fs from "fs";
 import { scan } from "../core/scanner.js";
 import { allProviders, listMeta } from "../core/providers/registry.js";
 import { load, save, resolveDisplay } from "./config.js";
@@ -581,7 +582,8 @@ function rebuildMenus() {
 function createTray() {
   // 优先用打包的图标文件（32×32 绿点，呼应小条主题）；读失败则回退透明占位图
   let img = nativeImage.createFromPath(path.join(DIR, "tray-icon.png"));
-  if (img.isEmpty()) {
+  const usedFallback = img.isEmpty();
+  if (usedFallback) {
     img = nativeImage.createFromDataURL(
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAKElEQVR42mNkYPhfz0AEYBxVSFsFAO2m/wF3AAAAAElFTkSuQmCC"
     );
@@ -591,6 +593,7 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate(buildMenuTemplate()));
   // 单击托盘也弹菜单（小条被遮时的兜底）
   tray.on("click", () => tray.popUpContextMenu());
+  logStartup(`tray created (${usedFallback ? "fallback icon" : "file icon"})`);
 }
 
 // ── 设置窗口 ─────────────────────────────────────────
@@ -691,16 +694,40 @@ function wireScreenEvents() {
   screen.on("display-metrics-changed", relayout);
 }
 
+// 启动日志：托盘类常驻应用的 UI 可能整个消失，把启动链每步结果落盘，
+// 事后可读 %APPDATA%/claude-agent-monitor/startup.log 定位是哪一步失败。
+function logStartup(msg) {
+  try {
+    fs.appendFileSync(path.join(app.getPath("userData"), "startup.log"),
+      `${new Date().toISOString()} ${msg}\n`);
+  } catch { /* 日志失败不影响启动 */ }
+}
+
 // ── 启动 ─────────────────────────────────────────────
 app.whenReady().then(() => {
   config = load(app.getPath("userData"));
-  createBar();
-  createTip();
-  syncLed();          // 先按 config.hardware 建好 led，再建托盘菜单，避免状态行定格“未启用”
-  syncScreen();       // 同理先建好屏幕板
-  createTray();
-  wireScreenEvents();
-  startScanLoop();
+  logStartup(`ready electron=${process.versions.electron} argv=${JSON.stringify(process.argv)} ` +
+    `RUN_AS_NODE=${process.env.ELECTRON_RUN_AS_NODE || ""} providers=${JSON.stringify(config.providers)} showBar=${config.showBar}`);
+  // 托盘是唯一的控制面（退出/设置都在上面），最先建；其余子系统逐个隔离初始化，
+  // 任何一个抛错都不能阻止托盘出现（否则「托盘图标不显示」且无从退出）。
+  const steps = [
+    ["tray", () => createTray()],
+    ["bar", () => createBar()],
+    ["tip", () => createTip()],
+    ["led", () => syncLed()],
+    ["screen", () => syncScreen()],
+    ["events", () => wireScreenEvents()],
+    ["loop", () => startScanLoop()],
+  ];
+  for (const [name, fn] of steps) {
+    try {
+      fn();
+      logStartup(`ok ${name}`);
+    } catch (e) {
+      logStartup(`FAIL ${name}: ${e && e.message}`);
+      if (DIAG) console.error("[startup] step failed:", e);
+    }
+  }
 });
 
 // 小条是常驻工具：关掉所有窗口不退出（靠 Tray/右键退出）

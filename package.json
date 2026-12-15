@@ -25,9 +25,9 @@
     "monitor": "node monitor.js",
     "sessions": "node sessions.js",
     "bridge": "node hardware/bridge/serial-bridge.js",
-    "bar": "electron .",
-    "bar:dev": "electron . --dev",
-    "bar:diag": "electron . --diag --dev",
+    "bar": "electron . --no-sandbox",
+    "bar:dev": "electron . --no-sandbox --dev",
+    "bar:diag": "electron . --no-sandbox --diag --dev",
     "dist": "electron-builder --win portable"
   },
   "dependencies": {

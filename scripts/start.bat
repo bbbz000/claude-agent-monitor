@@ -1,5 +1,7 @@
 @echo off
-rem 一键启动终端面板。脚本在 scripts/ 下，工作目录切到工程根（%~dp0 的上一级）。
+rem One-click launcher for the terminal panel. ASCII-only file (cmd.exe parses
+rem .bat as the ANSI codepage). The script lives in scripts/; switch working
+rem directory to the repo root.
 cd /d "%~dp0.."
 
 where node >nul 2>nul
